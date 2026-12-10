@@ -8,19 +8,45 @@ import { useRouter } from 'next/navigation';
 export default function Home() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [vencimientos, setVencimientos] = useState<any[]>([]); // Estado para las alertas
   const router = useRouter();
 
   useEffect(() => {
-    const checkUser = async () => {
+    const checkUserAndAlerts = async () => {
+      // 1. Verificar sesión
       const { data: { session } } = await supabase.auth.getSession();
       setUser(session?.user || null);
+
+      // 2. Si hay sesión, buscar vencimientos cercanos
+      if (session) {
+        const hoy = new Date();
+        const en5Dias = new Date();
+        en5Dias.setDate(hoy.getDate() + 5);
+
+        // Formatear fechas a YYYY-MM-DD para Supabase
+        const fechaHoyStr = hoy.toISOString().split('T')[0];
+        const fechaLimiteStr = en5Dias.toISOString().split('T')[0];
+
+        const { data: alertas } = await supabase
+          .from('inquilinos')
+          .select('*')
+          .eq('estado', 'activo')
+          .gte('fecha_vencimiento', fechaHoyStr) // Vencen hoy o después
+          .lte('fecha_vencimiento', fechaLimiteStr) // Hasta 5 días
+          .order('fecha_vencimiento', { ascending: true });
+
+        setVencimientos(alertas || []);
+      }
+      
       setLoading(false);
     };
 
-    checkUser();
+    checkUserAndAlerts();
 
+    // Escucha cambios en la sesión
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user || null);
+      if (!session) setVencimientos([]); // Limpiar alertas si cierra sesión
     });
 
     return () => {
@@ -57,10 +83,45 @@ export default function Home() {
         )}
       </header>
 
-      {/* Contenido Principal */}
-      <main className="flex-grow flex flex-col items-center justify-center p-6 w-full max-w-4xl mx-auto">
+      <main className="flex-grow flex flex-col items-center p-6 w-full max-w-4xl mx-auto">
         
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-2xl">
+        {/* 🔔 PANEL DE ALERTAS DE VENCIMIENTO 🔔 */}
+        {user && vencimientos.length > 0 && (
+          <div className="w-full max-w-2xl mb-8 bg-orange-100 border-l-4 border-orange-500 rounded-r-xl shadow-md p-4">
+            <div className="flex items-center mb-2">
+              <span className="text-2xl mr-2">⚠️</span>
+              <h2 className="text-lg font-bold text-orange-800">Alquileres próximos a vencer</h2>
+            </div>
+            <p className="text-sm text-orange-700 mb-3">Los siguientes inquilinos vencen en los próximos 5 días:</p>
+            
+            <div className="space-y-2">
+              {vencimientos.map(inq => {
+                const fechaVence = new Date(inq.fecha_vencimiento + 'T00:00:00');
+                const hoy = new Date();
+                hoy.setHours(0,0,0,0);
+                const diffTiempo = fechaVence.getTime() - hoy.getTime();
+                const diasRestantes = Math.ceil(diffTiempo / (1000 * 3600 * 24));
+                
+                return (
+                  <div key={inq.id} className="bg-white p-3 rounded-lg flex justify-between items-center shadow-sm">
+                    <div>
+                      <p className="font-bold text-gray-800">{inq.nombre} {inq.apellido}</p>
+                      <p className="text-xs text-gray-500">Hab: {inq.numero_habitacion} | Debe: ${inq.cuenta_pendiente}</p>
+                    </div>
+                    <div className="text-right">
+                      <span className={`text-xs font-bold px-2 py-1 rounded ${diasRestantes === 0 ? 'bg-red-200 text-red-800' : 'bg-orange-200 text-orange-800'}`}>
+                        {diasRestantes === 0 ? '¡Vence HOY!' : `En ${diasRestantes} días`}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Grid de Botones Principales */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-2xl mt-4">
           
           {/* Botón de Alta */}
           <Link href="/alta" className="block w-full">
@@ -80,7 +141,7 @@ export default function Home() {
             </button>
           </Link>
 
-          {/* Botón de Pisos (AHORA SÍ FUNCIONA) */}
+          {/* Botón de Pisos */}
           <Link href="/pisos" className="block w-full">
             <button className="w-full bg-gradient-to-r from-blue-600 to-blue-800 text-white p-8 rounded-2xl shadow-lg hover:scale-105 transition-transform flex flex-col items-center justify-center">
               <span className="text-4xl mb-2">🏢</span>
@@ -100,7 +161,7 @@ export default function Home() {
 
         </div>
 
-        {/* Botón de Iniciar Sesión (Solo si no está logueado) */}
+        {/* Botón de Inicio de Sesión */}
         {!user && (
           <div className="mt-10 w-full max-w-2xl">
              <Link href="/login" className="block w-full">

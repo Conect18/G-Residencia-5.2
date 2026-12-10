@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import AuthGuard from '@/components/AuthGuard' // <-- IMPORTACIÓN DEL GUARDIÁN
+import AuthGuard from '@/components/AuthGuard'
 
 // --- COMPONENTE DE FIRMA TÁCTIL ---
 function SignaturePad({ label, onSave }: { label: string, onSave: (dataUrl: string) => void }) {
@@ -124,6 +124,22 @@ export default function SalidaPage() {
       setMensaje({ tipo: 'error', texto: 'Error al registrar la salida.' })
       setLoading(false)
     } else {
+      // --- REGISTRO DE AUDITORÍA ---
+      const { data: { user } } = await supabase.auth.getUser()
+      if (user) {
+        await supabase.from('auditoria').insert([{
+          usuario_id: user.id,
+          accion: 'Salida de Inquilino',
+          detalles: { 
+            inquilino: `${seleccionado.nombre} ${seleccionado.apellido}`, 
+            cedula: seleccionado.cedula,
+            pago_en_caja: montoPagado,
+            deuda_restante: nuevaDeuda > 0 ? nuevaDeuda : 0
+          }
+        }])
+      }
+      // -----------------------------
+
       setSeleccionado({
         ...seleccionado,
         monto_entregado: nuevoMontoEntregado,
@@ -170,7 +186,7 @@ export default function SalidaPage() {
   }
 
   return (
-    <AuthGuard> {/* <-- ENVOLVEMOS TODO CON EL GUARDIÁN */}
+    <AuthGuard>
       <div className="min-h-screen bg-gray-100 p-4 md:p-6 font-sans">
         <div className="max-w-2xl mx-auto">
           <Link href="/" className="text-purple-600 font-bold mb-4 inline-block hover:underline">
@@ -279,6 +295,7 @@ export default function SalidaPage() {
               </form>
             )}
 
+            {/* --- PLANTILLA OCULTA PARA EL PDF --- */}
             {mostrarPDF && (
               <div style={{ position: 'absolute', top: 0, left: '-9999px', zIndex: -100 }}>
                 <div id="documento-pdf" style={{ padding: '40px', backgroundColor: '#ffffff', color: '#000000', width: '210mm', minHeight: '297mm', fontFamily: 'Arial, sans-serif' }}>

@@ -49,6 +49,17 @@ export default function PisosPage() {
     if (error) {
       setMensaje({ tipo: 'error', texto: `Error: ${error.message}` })
     } else {
+      // --- REGISTRO DE AUDITORÍA ---
+      const { data: { user } } = await supabase.auth.getUser()
+      if (user) {
+        await supabase.from('auditoria').insert([{
+          usuario_id: user.id,
+          accion: 'Creación de Habitación',
+          detalles: { piso: nuevaHab.piso, habitacion: nuevaHab.numero_habitacion }
+        }])
+      }
+      // -----------------------------
+
       setMensaje({ tipo: 'exito', texto: '¡Habitación agregada con éxito!' })
       if (formRef.current) formRef.current.reset()
       fetchHabitaciones()

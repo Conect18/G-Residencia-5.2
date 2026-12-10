@@ -80,7 +80,6 @@ export default function AltaPage() {
   const [loading, setLoading] = useState(false)
   const [mensaje, setMensaje] = useState<{tipo: 'error' | 'exito', texto: string} | null>(null)
   
-  // Estados para las habitaciones
   const [habitaciones, setHabitaciones] = useState<any[]>([])
   const [habSeleccionada, setHabSeleccionada] = useState('')
 
@@ -88,7 +87,6 @@ export default function AltaPage() {
   const [firmaFuncionario, setFirmaFuncionario] = useState('')
   const [firmaKey, setFirmaKey] = useState(0)
 
-  // Cargar las habitaciones disponibles al entrar a la página
   useEffect(() => {
     const fetchHabitaciones = async () => {
       const { data } = await supabase.from('habitaciones').select('*').order('piso')
@@ -108,8 +106,6 @@ export default function AltaPage() {
     setMensaje(null)
 
     const formData = new FormData(e.currentTarget)
-    
-    // Buscamos los datos (piso y número) de la habitación seleccionada en el dropdown
     const habObj = habitaciones.find(h => h.id === habSeleccionada)
 
     const nuevoInquilino = {
@@ -142,9 +138,23 @@ export default function AltaPage() {
       }
       setLoading(false)
     } else {
+      // --- REGISTRO DE AUDITORÍA ---
+      const { data: { user } } = await supabase.auth.getUser()
+      if (user) {
+        await supabase.from('auditoria').insert([{
+          usuario_id: user.id,
+          accion: 'Alta de Inquilino',
+          detalles: { 
+            inquilino: `${nuevoInquilino.nombre} ${nuevoInquilino.apellido}`, 
+            cedula: nuevoInquilino.cedula, 
+            habitacion: nuevoInquilino.numero_habitacion 
+          }
+        }])
+      }
+      // -----------------------------
+
       setMensaje({ tipo: 'exito', texto: '¡Inquilino registrado con éxito! Listo para el siguiente.' })
       
-      // Limpiamos todo
       if (formRef.current) formRef.current.reset()
       setHabSeleccionada('')
       setFirmaInquilino('')
@@ -176,7 +186,6 @@ export default function AltaPage() {
 
             <form ref={formRef} onSubmit={handleSubmit} className="space-y-6">
               
-              {/* Datos Personales */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Nombre *</label>
@@ -200,7 +209,6 @@ export default function AltaPage() {
                 </div>
               </div>
 
-              {/* Ubicación con Dropdown de Habitaciones */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t pt-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Habitación Asignada *</label>
@@ -227,7 +235,6 @@ export default function AltaPage() {
                 </div>
               </div>
 
-              {/* Contacto de Emergencia */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t pt-4">
                 <div className="md:col-span-1">
                   <label className="block text-sm font-medium text-gray-700 mb-1">Nombre Contacto</label>
@@ -243,7 +250,6 @@ export default function AltaPage() {
                 </div>
               </div>
 
-              {/* Datos Financieros */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t pt-4 bg-gray-50 p-4 rounded-lg">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Precio Alquiler *</label>
@@ -259,7 +265,6 @@ export default function AltaPage() {
                 </div>
               </div>
 
-              {/* Sección de Firmas */}
               <div className="border-t pt-6">
                 <h2 className="text-lg font-bold text-gray-700 mb-4">Firmas de Conformidad</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6" key={firmaKey}>
