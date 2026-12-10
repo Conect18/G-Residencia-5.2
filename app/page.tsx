@@ -1,4 +1,4 @@
-'use client' // <-- Muy importante para que la página sea dinámica
+'use client'
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -10,7 +10,6 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
-  // Esta función revisa si hay un usuario logueado al cargar la página
   useEffect(() => {
     const checkUser = async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -20,7 +19,6 @@ export default function Home() {
 
     checkUser();
 
-    // Escucha cambios en la sesión (ej. cuando el usuario hace clic en "Cerrar Sesión")
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user || null);
     });
@@ -30,7 +28,6 @@ export default function Home() {
     };
   }, []);
 
-  // Función para cerrar sesión
   const handleLogout = async () => {
     await supabase.auth.signOut();
     router.refresh();
@@ -50,7 +47,6 @@ export default function Home() {
           {user ? `Bienvenido, ${user.email}` : 'Panel de Administración'}
         </p>
         
-        {/* Botón de Cerrar Sesión (solo aparece si estás logueado) */}
         {user && (
           <button 
             onClick={handleLogout}
@@ -61,10 +57,9 @@ export default function Home() {
         )}
       </header>
 
-      {/* Contenido Principal (Panel Frontal) */}
+      {/* Contenido Principal */}
       <main className="flex-grow flex flex-col items-center justify-center p-6 w-full max-w-4xl mx-auto">
         
-        {/* Grid de Botones Principales */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-2xl">
           
           {/* Botón de Alta */}
@@ -74,41 +69,38 @@ export default function Home() {
               <span className="text-2xl font-bold">Alta</span>
               <span className="text-sm text-purple-200 mt-1">Registrar Inquilino</span>
             </button>
-           </Link>
+          </Link>
 
-          {/* Botón de Huéspedes con Búsqueda */}
-          <div className="bg-gradient-to-r from-indigo-600 to-indigo-800 p-6 rounded-2xl shadow-lg flex flex-col">
-            <div className="flex items-center justify-center mb-4">
-              <span className="text-3xl mr-2">👥</span>
-              <span className="text-2xl font-bold text-white">Huéspedes</span>
-            </div>
-            <div className="relative w-full">
-              <input 
-                type="text" 
-                placeholder="Buscar inquilino..." 
-                className="w-full p-3 rounded-xl text-gray-800 focus:outline-none focus:ring-2 focus:ring-purple-400"
-              />
-              <span className="absolute right-3 top-3 text-gray-400">🔍</span>
-            </div>
-          </div>
+          {/* Botón de Huéspedes */}
+          <Link href="/huespedes" className="block w-full">
+            <button className="w-full bg-gradient-to-r from-indigo-600 to-indigo-800 text-white p-8 rounded-2xl shadow-lg hover:scale-105 transition-transform flex flex-col items-center justify-center">
+              <span className="text-4xl mb-2">👥</span>
+              <span className="text-2xl font-bold">Huéspedes</span>
+              <span className="text-sm text-indigo-200 mt-1">Ver y buscar inquilinos</span>
+            </button>
+          </Link>
 
-          {/* Botón de Pisos */}
-          <button className="bg-gradient-to-r from-blue-600 to-blue-800 text-white p-8 rounded-2xl shadow-lg hover:scale-105 transition-transform flex flex-col items-center justify-center">
-            <span className="text-4xl mb-2">🏢</span>
-            <span className="text-2xl font-bold">Pisos</span>
-            <span className="text-sm text-blue-200 mt-1">Gestión de Habitaciones</span>
-          </button>
+          {/* Botón de Pisos (AHORA SÍ FUNCIONA) */}
+          <Link href="/pisos" className="block w-full">
+            <button className="w-full bg-gradient-to-r from-blue-600 to-blue-800 text-white p-8 rounded-2xl shadow-lg hover:scale-105 transition-transform flex flex-col items-center justify-center">
+              <span className="text-4xl mb-2">🏢</span>
+              <span className="text-2xl font-bold">Pisos</span>
+              <span className="text-sm text-blue-200 mt-1">Gestión de Habitaciones</span>
+            </button>
+          </Link>
 
           {/* Botón de Salida */}
-          <button className="bg-gradient-to-r from-gray-700 to-gray-900 text-white p-8 rounded-2xl shadow-lg hover:scale-105 transition-transform flex flex-col items-center justify-center">
-            <span className="text-4xl mb-2">🚪</span>
-            <span className="text-2xl font-bold">Salida</span>
-            <span className="text-sm text-gray-300 mt-1">Check-out de Inquilino</span>
-          </button>
+          <Link href="/salida" className="block w-full">
+            <button className="w-full bg-gradient-to-r from-gray-700 to-gray-900 text-white p-8 rounded-2xl shadow-lg hover:scale-105 transition-transform flex flex-col items-center justify-center">
+              <span className="text-4xl mb-2">🚪</span>
+              <span className="text-2xl font-bold">Salida</span>
+              <span className="text-sm text-gray-300 mt-1">Check-out de Inquilino</span>
+            </button>
+          </Link>
 
         </div>
 
-        {/* Botón de Inicio de Sesión (SOLO aparece si NO estás logueado) */}
+        {/* Botón de Iniciar Sesión (Solo si no está logueado) */}
         {!user && (
           <div className="mt-10 w-full max-w-2xl">
              <Link href="/login" className="block w-full">
@@ -121,7 +113,7 @@ export default function Home() {
 
       </main>
 
-      {/* Pie de Página (Footer Legal) */}
+      {/* Pie de Página */}
       <footer className="bg-gray-900 text-gray-300 p-8 text-center text-sm border-t-4 border-purple-600">
         <div className="mb-4">
           <h2 className="text-white font-bold text-lg">Ideasdelsur</h2>

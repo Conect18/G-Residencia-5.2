@@ -2,11 +2,11 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import AuthGuard from '@/components/AuthGuard'
 
-// --- COMPONENTE DE FIRMA TÁCTIL (CANVAS) ---
-function SignaturePad({ label, onSave }: { label: string, onSave: (dataUrl: string) => void }) {
+// --- COMPONENTE DE FIRMA TÁCTIL ---
+function SignaturePad({ label, onSave, onClear }: { label: string, onSave: (dataUrl: string) => void, onClear: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [isDrawing, setIsDrawing] = useState(false)
 
@@ -32,11 +32,7 @@ function SignaturePad({ label, onSave }: { label: string, onSave: (dataUrl: stri
     e.preventDefault()
     const { x, y } = getCoordinates(e)
     const ctx = canvasRef.current?.getContext('2d')
-    if (ctx) {
-      ctx.beginPath()
-      ctx.moveTo(x, y)
-      setIsDrawing(true)
-    }
+    if (ctx) { ctx.beginPath(); ctx.moveTo(x, y); setIsDrawing(true) }
   }
 
   const draw = (e: any) => {
@@ -44,30 +40,20 @@ function SignaturePad({ label, onSave }: { label: string, onSave: (dataUrl: stri
     if (!isDrawing) return
     const { x, y } = getCoordinates(e)
     const ctx = canvasRef.current?.getContext('2d')
-    if (ctx) {
-      ctx.lineTo(x, y)
-      ctx.stroke()
-    }
+    if (ctx) { ctx.lineTo(x, y); ctx.stroke() }
   }
 
   const stopDrawing = () => {
     if (isDrawing) {
       setIsDrawing(false)
-      const canvas = canvasRef.current
-      if (canvas) {
-        // Guardamos la firma como una imagen en texto (Base64)
-        onSave(canvas.toDataURL('image/png'))
-      }
+      onSave(canvasRef.current?.toDataURL('image/png') || '')
     }
   }
 
   const clear = () => {
-    const canvas = canvasRef.current
-    const ctx = canvas?.getContext('2d')
-    if (canvas && ctx) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
-      onSave('')
-    }
+    canvasRef.current?.getContext('2d')?.clearRect(0,0,300,150)
+    onSave('')
+    onClear()
   }
 
   return (
@@ -75,17 +61,10 @@ function SignaturePad({ label, onSave }: { label: string, onSave: (dataUrl: stri
       <label className="text-sm font-medium text-gray-700 mb-1">{label}</label>
       <div className="border-2 border-dashed border-gray-400 rounded-lg bg-gray-50 overflow-hidden">
         <canvas
-          ref={canvasRef}
-          width={300}
-          height={150}
+          ref={canvasRef} width={300} height={150}
           className="w-full h-[150px] touch-none cursor-crosshair"
-          onMouseDown={startDrawing}
-          onMouseMove={draw}
-          onMouseUp={stopDrawing}
-          onMouseLeave={stopDrawing}
-          onTouchStart={startDrawing}
-          onTouchMove={draw}
-          onTouchEnd={stopDrawing}
+          onMouseDown={startDrawing} onMouseMove={draw} onMouseUp={stopDrawing} onMouseLeave={stopDrawing}
+          onTouchStart={startDrawing} onTouchMove={draw} onTouchEnd={stopDrawing}
         />
       </div>
       <button type="button" onClick={clear} className="text-xs text-red-500 mt-1 self-end hover:underline">
@@ -94,32 +73,53 @@ function SignaturePad({ label, onSave }: { label: string, onSave: (dataUrl: stri
     </div>
   )
 }
-// -------------------------------------------
+// ------------------------------------------------
 
 export default function AltaPage() {
-  const router = useRouter()
+  const formRef = useRef<HTMLFormElement>(null)
   const [loading, setLoading] = useState(false)
   const [mensaje, setMensaje] = useState<{tipo: 'error' | 'exito', texto: string} | null>(null)
   
-  // Estados para guardar las firmas
+  // Estados para las habitaciones
+  const [habitaciones, setHabitaciones] = useState<any[]>([])
+  const [habSeleccionada, setHabSeleccionada] = useState('')
+
   const [firmaInquilino, setFirmaInquilino] = useState('')
   const [firmaFuncionario, setFirmaFuncionario] = useState('')
+  const [firmaKey, setFirmaKey] = useState(0)
+
+  // Cargar las habitaciones disponibles al entrar a la página
+  useEffect(() => {
+    const fetchHabitaciones = async () => {
+      const { data } = await supabase.from('habitaciones').select('*').order('piso')
+      setHabitaciones(data || [])
+    }
+    fetchHabitaciones()
+  }, [])
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (!habSeleccionada) {
+      setMensaje({ tipo: 'error', texto: 'Debes seleccionar una habitación.' })
+      return
+    }
+
     setLoading(true)
     setMensaje(null)
 
     const formData = new FormData(e.currentTarget)
     
+    // Buscamos los datos (piso y número) de la habitación seleccionada en el dropdown
+    const habObj = habitaciones.find(h => h.id === habSeleccionada)
+
     const nuevoInquilino = {
       nombre: formData.get('nombre'),
       apellido: formData.get('apellido'),
       cedula: formData.get('cedula'),
       nacionalidad: formData.get('nacionalidad'),
       fecha_nacimiento: formData.get('fecha_nacimiento') || null,
-      piso: Number(formData.get('piso')),
-      numero_habitacion: formData.get('numero_habitacion'),
+      piso: habObj ? habObj.piso : null,
+      numero_habitacion: habObj ? habObj.numero_habitacion : null,
       numero_cama: formData.get('numero_cama'),
       contacto_emergencia_nombre: formData.get('emergencia_nombre'),
       contacto_emergencia_telefono: formData.get('emergencia_telefono'),
@@ -127,7 +127,6 @@ export default function AltaPage() {
       precio_alquiler: Number(formData.get('precio_alquiler')),
       fecha_vencimiento: formData.get('fecha_vencimiento') || null,
       monto_entregado: Number(formData.get('monto_entregado')),
-      // Agregamos las firmas (si están vacías, enviamos null)
       firma_inquilino_alta: firmaInquilino || null,
       firma_funcionario_alta: firmaFuncionario || null,
     }
@@ -136,133 +135,151 @@ export default function AltaPage() {
 
     if (error) {
       console.error(error)
-      // Mejoramos el manejo de errores para que muestre el error real
       if (error.code === '23505') {
-        setMensaje({ tipo: 'error', texto: 'Error: Esta cédula ya está registrada en el sistema.' })
+        setMensaje({ tipo: 'error', texto: 'Error: Esta cédula ya está registrada.' })
       } else {
         setMensaje({ tipo: 'error', texto: `Error al guardar: ${error.message}` })
       }
+      setLoading(false)
     } else {
-      setMensaje({ tipo: 'exito', texto: '¡Inquilino registrado con éxito!' })
-      e.currentTarget.reset()
+      setMensaje({ tipo: 'exito', texto: '¡Inquilino registrado con éxito! Listo para el siguiente.' })
+      
+      // Limpiamos todo
+      if (formRef.current) formRef.current.reset()
+      setHabSeleccionada('')
       setFirmaInquilino('')
       setFirmaFuncionario('')
-      setTimeout(() => router.push('/'), 2000)
+      setFirmaKey(prev => prev + 1)
+      
+      setLoading(false)
+      setTimeout(() => setMensaje(null), 4000)
     }
-    setLoading(false)
   }
 
   return (
-    <div className="min-h-screen bg-gray-100 p-4 md:p-6 font-sans">
-      <div className="max-w-2xl mx-auto">
-        
-        <Link href="/" className="text-purple-600 font-bold mb-4 inline-block hover:underline">
-          ← Volver al Panel
-        </Link>
+    <AuthGuard>
+      <div className="min-h-screen bg-gray-100 p-4 md:p-6 font-sans">
+        <div className="max-w-2xl mx-auto">
+          
+          <Link href="/" className="text-purple-600 font-bold mb-4 inline-block hover:underline">
+            ← Volver al Panel
+          </Link>
 
-        <div className="bg-white p-6 md:p-8 rounded-2xl shadow-lg border-t-4 border-purple-600">
-          <h1 className="text-2xl font-bold text-gray-800 mb-6">Registrar Nuevo Inquilino</h1>
+          <div className="bg-white p-6 md:p-8 rounded-2xl shadow-lg border-t-4 border-purple-600">
+            <h1 className="text-2xl font-bold text-gray-800 mb-6">Registrar Nuevo Inquilino</h1>
 
-          {mensaje && (
-            <div className={`p-4 rounded-lg mb-6 text-center text-sm ${mensaje.tipo === 'error' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
-              {mensaje.texto}
-            </div>
-          )}
+            {mensaje && (
+              <div className={`p-4 rounded-lg mb-6 text-center text-sm font-bold ${mensaje.tipo === 'error' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                {mensaje.texto}
+              </div>
+            )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            
-            {/* Datos Personales */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Nombre *</label>
-                <input required type="text" name="nombre" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+            <form ref={formRef} onSubmit={handleSubmit} className="space-y-6">
+              
+              {/* Datos Personales */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Nombre *</label>
+                  <input required type="text" name="nombre" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Apellido *</label>
+                  <input required type="text" name="apellido" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Cédula de Identidad *</label>
+                  <input required type="text" name="cedula" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Nacionalidad</label>
+                  <input type="text" name="nacionalidad" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Fecha de Nacimiento</label>
+                  <input type="date" name="fecha_nacimiento" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+                </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Apellido *</label>
-                <input required type="text" name="apellido" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Cédula de Identidad *</label>
-                <input required type="text" name="cedula" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Nacionalidad</label>
-                <input type="text" name="nacionalidad" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Fecha de Nacimiento</label>
-                <input type="date" name="fecha_nacimiento" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
-              </div>
-            </div>
 
-            {/* Ubicación */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t pt-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Piso *</label>
-                <input required type="number" name="piso" placeholder="Ej: 1" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+              {/* Ubicación con Dropdown de Habitaciones */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t pt-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Habitación Asignada *</label>
+                  <select 
+                    required 
+                    value={habSeleccionada} 
+                    onChange={(e) => setHabSeleccionada(e.target.value)}
+                    className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black bg-white"
+                  >
+                    <option value="">-- Seleccionar Habitación --</option>
+                    {habitaciones.map(hab => (
+                      <option key={hab.id} value={hab.id}>
+                        Piso {hab.piso} - Hab. {hab.numero_habitacion} ({hab.capacidad_camas} camas)
+                      </option>
+                    ))}
+                  </select>
+                  {habitaciones.length === 0 && (
+                    <p className="text-xs text-red-500 mt-1">No hay habitaciones creadas. Ve al módulo "Pisos" primero.</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Cama (si aplica)</label>
+                  <input type="text" name="numero_cama" placeholder="Ej: A" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+                </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Habitación *</label>
-                <input required type="text" name="numero_habitacion" placeholder="Ej: 101" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Cama (si aplica)</label>
-                <input type="text" name="numero_cama" placeholder="Ej: A" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
-              </div>
-            </div>
 
-            {/* Contacto de Emergencia */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t pt-4">
-              <div className="md:col-span-1">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Nombre Contacto Emergencia</label>
-                <input type="text" name="emergencia_nombre" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+              {/* Contacto de Emergencia */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t pt-4">
+                <div className="md:col-span-1">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Nombre Contacto</label>
+                  <input type="text" name="emergencia_nombre" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Teléfono</label>
+                  <input type="tel" name="emergencia_telefono" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Parentesco</label>
+                  <input type="text" name="emergencia_parentesco" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+                </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Teléfono Emergencia</label>
-                <input type="tel" name="emergencia_telefono" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Parentesco</label>
-                <input type="text" name="emergencia_parentesco" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
-              </div>
-            </div>
 
-            {/* Datos Financieros */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t pt-4 bg-gray-50 p-4 rounded-lg">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Precio Alquiler *</label>
-                <input required type="number" step="0.01" name="precio_alquiler" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+              {/* Datos Financieros */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t pt-4 bg-gray-50 p-4 rounded-lg">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Precio Alquiler *</label>
+                  <input required type="number" step="0.01" name="precio_alquiler" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Monto Entregado</label>
+                  <input type="number" step="0.01" name="monto_entregado" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Fecha Vencimiento</label>
+                  <input type="date" name="fecha_vencimiento" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
+                </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Monto Entregado</label>
-                <input type="number" step="0.01" name="monto_entregado" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Fecha Vencimiento</label>
-                <input type="date" name="fecha_vencimiento" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 text-black" />
-              </div>
-            </div>
 
-            {/* Sección de Firmas */}
-            <div className="border-t pt-6">
-              <h2 className="text-lg font-bold text-gray-700 mb-4">Firmas de Conformidad</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <SignaturePad label="Firma del Inquilino" onSave={setFirmaInquilino} />
-                <SignaturePad label="Firma de quien da el Alta (Funcionario)" onSave={setFirmaFuncionario} />
+              {/* Sección de Firmas */}
+              <div className="border-t pt-6">
+                <h2 className="text-lg font-bold text-gray-700 mb-4">Firmas de Conformidad</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6" key={firmaKey}>
+                  <SignaturePad label="Firma del Inquilino" onSave={setFirmaInquilino} onClear={() => setFirmaInquilino('')} />
+                  <SignaturePad label="Firma de quien da el Alta" onSave={setFirmaFuncionario} onClear={() => setFirmaFuncionario('')} />
+                </div>
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-purple-700 text-white font-bold py-4 rounded-xl hover:bg-purple-800 transition-colors disabled:bg-purple-400 mt-4"
-            >
-              {loading ? 'Guardando...' : 'Guardar Inquilino'}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={loading || habitaciones.length === 0}
+                className="w-full bg-purple-700 text-white font-bold py-4 rounded-xl hover:bg-purple-800 transition-colors disabled:bg-purple-400 mt-4"
+              >
+                {loading ? 'Guardando...' : 'Guardar Inquilino'}
+              </button>
+            </form>
 
+          </div>
         </div>
       </div>
-    </div>
+    </AuthGuard>
   )
 }
