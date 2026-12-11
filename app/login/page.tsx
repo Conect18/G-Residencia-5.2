@@ -80,6 +80,11 @@ export default function LoginPage() {
             {loading ? 'Ingresando...' : 'Entrar al Sistema'}
           </button>
         </form>
+       <div className="mt-4 text-center">
+          <Link href="/recuperar" className="text-sm text-purple-600 hover:underline">
+            ¿Olvidaste tu contraseña?
+          </Link>
+        </div>
 
         <div className="mt-6 text-center">
           <Link href="/" className="text-sm text-purple-600 hover:underline">
